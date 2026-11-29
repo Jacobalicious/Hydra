@@ -799,6 +799,10 @@ document.addEventListener('click', async e => {
   catch (err) { b.textContent = 'Failed'; b.title = String(err.message || err); }
   setTimeout(() => (b.textContent = 'Terminal'), 2500);
 });
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-openp]'); if (!b) return;
+  await loadProjects(); openProject(b.dataset.openp);
+});
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-copy]'); if (!b) return;
   const txt = b.dataset.copy || b.closest('.codeblk')?.querySelector('code')?.textContent || '';
@@ -1259,6 +1263,8 @@ function itemHtml(it) {
       return `<details class="msg think"><summary>${ic('brain', 'sm')} Thought process <span class="chev">${ic('chev', 'xs')}</span></summary><div class="tx">${esc(it.text)}</div></details>`;
     case 'switch':
       return `<div class="msg switch"><span class="si">${ic('swap', 'sm')}</span><div style="min-width:0;flex:1">${esc(it.text)}${it.brief ? `<details><summary>What the new account was told</summary><pre>${esc(it.brief)}</pre></details>` : ''}</div></div>`;
+    case 'project':
+      return `<div class="msg switch"><span class="si">${ic('spark', 'sm')}</span><div style="min-width:0;flex:1">Started project <b>${esc(it.text)}</b>. Claude is working on it there. <button class="iconbtn" style="width:auto;padding:4px 10px" data-openp="${esc(it.path)}">Open it</button></div></div>`;
     case 'result': return '';
     default: return `<div class="msg system">${esc(it.text)}</div>`;
   }

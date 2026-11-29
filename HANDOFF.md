@@ -1,4 +1,5 @@
 ## Done
+- Quick chats can start a project: mcp__hydra__start_project (name, shelf, brief) makes the folder (or reuses an existing one), starts its chat with the brief, and puts an "Open it" button in the quick chat. Untested in a real chat yet.
 - Keep going: project chats call mcp__hydra__keep_going when work isn't done and nothing needs the owner; Hydra sends "carry on" after the reply (also after the long-chat note, in the fresh chat, and across account switches). Cap HYDRA_KEEP_GOING_MAX (30) carry-ons per user message. Not yet tried in a real chat.
 - Sidebar: workers have an X (close) and a blue dot once reported; reported workers whose branch is merged close themselves after the lead's turn. Last 3 quick chats show with an X (hides + stops; state.quickHidden; a new message unhides).
 - Renamed to Hydra (page, app name, shortcuts, setup, env vars HYDRA_*). Public at github.com/Jacobalicious/Hydra (one squashed commit, no personal info).

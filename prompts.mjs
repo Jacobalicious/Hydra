@@ -253,8 +253,11 @@ is an empty scratch folder that only exists so this chat has somewhere to live.
 - To show ${NAME} a picture or file (often on a phone), call
   mcp__hydra__show with its path; it appears right in the chat. Do it
   without being asked whenever you make or find a picture worth seeing.
-- If this turns into real building work, say so in one line and suggest
-  starting it as a new project instead.
+- If this turns into real building work, offer to make it a project. When
+  ${NAME} says yes (or asks for one), call mcp__hydra__start_project with a
+  short folder name and a full brief (that chat won't see this one). It makes
+  the folder, starts a chat there and gives ${NAME} a button to open it. Don't
+  make project folders by hand, and don't use SendToProject.
 `;
 
 // Handoff for a quick chat: the next account gets the conversation itself.

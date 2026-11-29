@@ -819,6 +819,27 @@ function makeChatServer(r, quick) {
       tool('show', "Show " + NAME + " pictures or files right in this chat: photos, screenshots, diagrams, plots, PDFs, videos, any file. They appear inline wherever he has Hydra open, including his phone, so this is THE way to show him an image. Give full paths, or paths relative to the project.",
         { paths: z.array(z.string()).min(1).max(12).describe('Files to show'), caption: z.string().optional().describe('A short line shown with them') },
         async a => ({ content: [{ type: 'text', text: showFiles(r, a.paths, a.caption) }] })),
+      ...(isQuick(r.project) ? [tool('start_project', "Make a real project in " + PROJECTS_ROOT + " and start a Claude chat in it with your brief as its first message. That chat starts working right away; " + NAME + " gets a button here to open it. Use it when " + NAME + " wants something built (say yes to an idea, asks for a project). If a project folder with that name already exists there, the brief is sent to it instead of making a new one.",
+        { name: z.string().min(1).describe('Short folder name, e.g. mystic-vale-sim'),
+          shelf: z.string().optional().describe('Optional group folder inside ' + PROJECTS_ROOT + ' to put it in, e.g. "Side Quest"; must already exist'),
+          brief: z.string().min(1).describe('The full plan for the new chat: what to build and everything decided here. It does NOT see this chat.') },
+        async a => {
+          try {
+            const shelf = String(a.shelf || '').replace(/[\/]+$/, '');
+            const existing = path.join(shelf ? path.join(PROJECTS_ROOT, shelf) : PROJECTS_ROOT, slug(a.name));
+            let target;
+            if (slug(a.name) && fs.existsSync(existing) && projects().some(x => sameDir(x, existing))) {
+              target = checkProject(existing);
+              await sendMessage(target, a.brief.trim());
+            } else {
+              const out = await newProject({ idea: a.brief.trim(), name: a.name, shelf, pin: true });
+              if (out.error) throw new Error(out.error);
+              target = out.path;
+            }
+            addChat(r.project, { kind: 'project', text: projectName(target), path: target });
+            return { content: [{ type: 'text', text: `Started: ${target}. A chat there is working on the brief now, and ${NAME} has a button here to open it. Finish with one short line.` }] };
+          } catch (e) { return { content: [{ type: 'text', text: 'Could not start it: ' + (e.message || e) }], isError: true }; }
+        })] : []),
       ...(quick ? [] : [tool('new_chat', "Start a new chat in this project once this reply ends. This chat closes, and the new one gets HANDOFF.md, the uncommitted changes and your message as its task. Use it when one part of the work is done and the next part is better started fresh (this chat is long or full of screenshots), or when " + NAME + " asks for a new chat. Update and commit HANDOFF.md BEFORE calling it, then end your reply with one short line to the user.",
         { message: z.string().min(1).describe('The first message of the new chat: the task, in a sentence or two, as ' + NAME + ' would say it') },
         async a => {
@@ -983,7 +1004,7 @@ function startRun({ project, account, prompt, resume, lastUserMsg }) {
       systemPrompt: { type: 'preset', preset: 'claude_code', append: sessionRules(extraInstructions(account), isQuick(project), !!workerOf(project)) },
       settings: { includeCoAuthoredBy: false, attribution: { commit: '', pr: '' } },
       allowedTools: [
-        'mcp__hydra__new_chat', 'mcp__hydra__show',
+        'mcp__hydra__new_chat', 'mcp__hydra__show', 'mcp__hydra__start_project',
         'mcp__hydra__start_worker', 'mcp__hydra__message_worker', 'mcp__hydra__close_worker',
         ...['Bash', 'PowerShell'].flatMap(t => ['status', 'diff', 'log', 'add', 'commit'].map(g => `${t}(git ${g}:*)`)),
         `Read(${UPLOADS_DIR.replace(/\\/g, '/')}/**)`,
