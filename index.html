@@ -826,6 +826,7 @@ const setOf = p => S?.projectSettings?.[p] || { mode: S?.mode, model: S?.model, 
 function liveOf(p) {
   if (permsOf(p).length) return { dot: 'asking', text: 'Needs your OK' };
   if (runOf(p)?.busy) return { dot: '', text: 'Claude is working' };
+  if (runOf(p)?.bg?.length) return { dot: '', text: 'Running in the background' };
   if (waitOf(p)) return { dot: 'rest', text: 'Waiting for an account' };
   if (S?.done?.includes(p)) return { dot: 'done', text: 'Done, waiting for you' };
   return null;
@@ -1565,6 +1566,8 @@ function drawStatus() {
   let html = '';
   if (!navigator.onLine || offline) html = `<span style="color:var(--bad)">Lost touch with Hydra on the PC. Reconnecting…</span>`;
   else if (busyHere) html = permsOf(current).length ? `<span style="color:var(--accent)">Waiting for your OK</span>` : `<span class="dots"><i></i><i></i><i></i></span><span>Claude is working</span><span class="tm">${run.turnStart ? clock(Date.now() - run.turnStart) : ''}</span>${prog}`;
+  else if (run?.bg?.length) { const t = run.bg[0], more = run.bg.length - 1;
+    html = `<span class="dots"><i></i><i></i><i></i></span><span>Running in the background${t.desc ? ': ' + esc(t.desc) : ''}${more ? ` (+${more} more)` : ''}</span><span class="tm">${clock(Date.now() - t.since)}</span>`; }
   else if (waitingHere) html = 'Waiting for an account to reset…';
   else if (elsewhere) html = `<span style="color:var(--faint)">Claude is also working in ${elsewhere === 1 ? 'one other project' : elsewhere + ' other projects'}</span>`;
   $('#status').innerHTML = html;

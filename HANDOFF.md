@@ -1,4 +1,5 @@
 ## Done
+- Background jobs show: after a reply, if Claude left a job running (training, tests, background agent), the status line under the chat shows bobbing dots + "Running in the background: <what>" + a timer, and the sidebar dot stays on. Untested live (needs a restart).
 - Quick chats can start a project: mcp__hydra__start_project (name, shelf, brief) makes the folder (or reuses an existing one), starts its chat with the brief, and puts an "Open it" button in the quick chat. Untested in a real chat yet.
 - Keep going: project chats call mcp__hydra__keep_going when work isn't done and nothing needs the owner; Hydra sends "carry on" after the reply (also after the long-chat note, in the fresh chat, and across account switches). Cap HYDRA_KEEP_GOING_MAX (30) carry-ons per user message. Not yet tried in a real chat.
 - Sidebar: workers have an X (close) and a blue dot once reported; reported workers whose branch is merged close themselves after the lead's turn. Last 3 quick chats show with an X (hides + stops; state.quickHidden; a new message unhides).

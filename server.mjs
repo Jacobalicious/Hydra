@@ -1155,7 +1155,10 @@ async function consume(r) {
       } else if (m.type === 'system' && m.subtype === 'local_command_output') {
         addChat(r.project, { kind: 'assistant', text: m.content, account: r.accountId, command: true });
       } else if (m.type === 'system' && m.subtype === 'background_tasks_changed') {
-        r.bgTasks = (m.tasks || []).filter(t => !t.ambient).length;   // a test run, background agent etc. still going
+        const live = (m.tasks || []).filter(t => !t.ambient);   // a test run, background agent etc. still going
+        const was = new Map((r.bg || []).map(t => [t.id, t.since]));
+        r.bg = live.map(t => ({ id: t.task_id, desc: String(t.description || '').slice(0, 120), since: was.get(t.task_id) || Date.now() }));
+        r.bgTasks = live.length; pushState();
       } else if (m.type === 'system' && m.subtype === 'ui_status') {
         if (r.status !== m.text) { r.status = m.text || ''; pushState(); }   // a mod's status line, e.g. token-diet's "ctx 22K 2% · $0.01"
       } else if (m.type === 'system' && m.subtype === 'compact_boundary') {
@@ -1565,7 +1568,7 @@ function publicState() {
       active: [...runs.values()].some(r => r.accountId === a.id), working: [...runs.values()].filter(r => r.accountId === a.id && r.busy).length,
     })),
     nextPick: pickAccount(null, true)?.id || null,
-    runs: [...runs.values()].map(r => ({ project: r.project, accountId: r.accountId, busy: r.busy, model: r.model, context: r.context, status: r.status || '', turnStart: r.turnStart })),
+    runs: [...runs.values()].map(r => ({ project: r.project, accountId: r.accountId, busy: r.busy, model: r.model, context: r.context, status: r.status || '', turnStart: r.turnStart, bg: r.bg || [] })),
     perms: [...runs.values()].flatMap(r => [...r.perms.values()].map(({ resolve, answer, ...p }) => ({ ...p, project: r.project }))),
     done: [...unseen],
     workers: Object.entries(state.workers).map(([p, w]) => ({ path: p, lead: w.lead, name: w.name, branch: w.branch, startedAt: w.startedAt, reported: !!w.reported })),
