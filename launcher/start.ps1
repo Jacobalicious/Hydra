@@ -43,7 +43,7 @@ if (-not $node) { Show-Problem "Hydra needs Node.js, and it isn't installed (or 
 if (-not (Test-Path (Join-Path $app 'node_modules'))) { Show-Problem "Hydra isn't set up yet.`n`nOpen a terminal in`n$app`nand run:  npm.cmd install"; return }
 
 New-Item -ItemType Directory -Force $data | Out-Null
-Start-Process -FilePath $node -ArgumentList 'server.mjs', '--no-open' -WorkingDirectory $app `
+Start-Process -FilePath $node -ArgumentList 'server.mjs', '--no-open', '--auto-update' -WorkingDirectory $app `
   -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError $errLog
 
 # Give it up to 30 seconds to come up.

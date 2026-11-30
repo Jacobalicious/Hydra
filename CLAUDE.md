@@ -55,6 +55,9 @@ or `Hydra.cmd`: both run `launcher/start.ps1`, which starts the server hidden in
 background (output in `~/.hydra/server.log` and `server-errors.log`) if it is not
 already up, then opens http://127.0.0.1:4517. **Stop Hydra** (Start menu,
 `launcher/stop.ps1`, `-Force` for no prompts) kills it and its Claude Code processes, no questions asked.
+Self-update: the copy start.ps1 launches has `--auto-update`; when server.mjs/prompts/screen/push/me change
+it restarts itself once nothing is busy/backgrounded/asking for ~30 s (after a `node --check`), relaunching
+node directly (a detached powershell dies at once on Windows). So no manual restart after code changes.
 `launcher/install-shortcuts.ps1` (re)makes the shortcuts; `-AtLogin` / `-NoLogin`
 adds/removes starting at Windows sign-in. To restart after a code change:
 `stop.ps1 -Force` then `start.ps1`. Both honour `HYDRA_PORT` (and start.ps1

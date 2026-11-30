@@ -2035,7 +2035,7 @@ function connect() {
     const ev = JSON.parse(e.data);
     if (ev.type === 'hello') {
       if (ev.page !== PAGE_VERSION && !PAGE_VERSION.startsWith('__')) pageUpdated();
-      else if (ev.stale && !staleServer) { staleServer = true; toast('Restart Hydra to finish updating', 'Use Stop Hydra, then open Hydra again. Until then some buttons may say "Not found".', true); }
+      else if (ev.stale && !staleServer) { staleServer = true; toast('Hydra will update itself', 'It restarts on its own once nothing is running (about 30 s after the last chat goes quiet). The page reconnects by itself.', true); }
     }
     else if (ev.type === 'state') { S = ev.state; offline = false; syncWorkers(); drawAll(); markSeen(); }
     else if (ev.type === 'chat' && ev.project === current && past) past.saved.push(ev.item);

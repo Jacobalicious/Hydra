@@ -1761,3 +1761,30 @@ server.listen(PORT, HOST, async () => {
   refreshAll();
 });
 setInterval(() => { checkTailscale().catch(() => {}); }, 5 * 60 * 1000);
+
+// Self-update: when Hydra's own code changed (Claude edited it), restart by itself
+// as soon as nothing is going on, so nobody has to Stop/Start it by hand. Chats carry
+// on afterwards from their session ids. Only for the copy start.ps1 launched (--auto-update).
+let quietChecks = 0, updating = false;
+const quietNow = () => !waits.size && [...runs.values()].every(r => !r.busy && !r.bgTasks && !r.perms.size && !r.freshing);
+async function selfUpdate() {
+  if (updating || !process.argv.includes('--auto-update') || !serverStale()) return;
+  quietChecks = quietNow() ? quietChecks + 1 : 0;
+  if (quietChecks < 2) return;                       // quiet for two checks in a row (~30 s)
+  for (const f of ['server.mjs', 'prompts.mjs', 'screen.mjs', 'push.mjs', 'me.mjs']) {
+    try { await promisify(execFile)(process.execPath, ['--check', path.join(HERE, f)]); }
+    catch { console.error(`Not updating: ${f} has an error in it.`); return; }   // a broken edit must not take Hydra down
+  }
+  updating = true;
+  console.log('Hydra\'s code changed and nothing is running: restarting to pick it up.');
+  for (const r of [...runs.values()]) await endRun(r).catch(() => {});
+  // Start the new copy straight from node once the port is free. (A detached powershell
+  // running start.ps1 dies at once on Windows: no console.)
+  server.closeAllConnections?.();
+  server.close(() => {
+    const out = fs.openSync(path.join(DATA_DIR, 'server.log'), 'w'), err = fs.openSync(path.join(DATA_DIR, 'server-errors.log'), 'w');
+    spawn(process.execPath, [path.join(HERE, 'server.mjs'), '--no-open', '--auto-update'], { cwd: HERE, detached: true, stdio: ['ignore', out, err], windowsHide: true }).unref();
+    setTimeout(() => process.kill(process.pid), 500);   // not process.exit (see CLAUDE.md)
+  });
+}
+setInterval(() => { selfUpdate().catch(e => console.error('self-update:', e)); }, 15000);
