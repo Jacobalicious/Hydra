@@ -1154,11 +1154,16 @@ async function consume(r) {
         }
       } else if (m.type === 'system' && m.subtype === 'local_command_output') {
         addChat(r.project, { kind: 'assistant', text: m.content, account: r.accountId, command: true });
-      } else if (m.type === 'system' && m.subtype === 'background_tasks_changed') {
-        const live = (m.tasks || []).filter(t => !t.ambient);   // a test run, background agent etc. still going
-        const was = new Map((r.bg || []).map(t => [t.id, t.since]));
-        r.bg = live.map(t => ({ id: t.task_id, desc: String(t.description || '').slice(0, 120), since: was.get(t.task_id) || Date.now() }));
-        r.bgTasks = live.length; pushState();
+      } else if (m.type === 'system' && /^(background_tasks_changed|task_started|task_updated|task_notification)$/.test(m.subtype)) {
+        // Jobs Claude left running (a test run, background agent…), so the page can show them.
+        // background_tasks_changed is the full list when the CLI sends it; the task_* events cover CLIs that don't.
+        const bg = new Map((r.bg || []).map(t => [t.id, t]));
+        const add = t => { if (!t.ambient && !t.skip_transcript && t.task_id) bg.set(t.task_id, { id: t.task_id, desc: String(t.description || bg.get(t.task_id)?.desc || '').slice(0, 120), since: bg.get(t.task_id)?.since || Date.now() }); };
+        if (m.subtype === 'background_tasks_changed') { const old = new Map(bg); bg.clear(); for (const t of m.tasks || []) { if (old.has(t.task_id)) bg.set(t.task_id, old.get(t.task_id)); add(t); } }
+        else if (m.subtype === 'task_started') add(m);
+        else if (m.subtype === 'task_notification' || /^(completed|failed|killed)$/.test(m.patch?.status || '')) bg.delete(m.task_id);
+        console.log(`[bg] ${projectName(r.project)} ${m.subtype} ${m.task_id || ''} -> ${bg.size}`);
+        r.bg = [...bg.values()]; r.bgTasks = r.bg.length; pushState();
       } else if (m.type === 'system' && m.subtype === 'ui_status') {
         if (r.status !== m.text) { r.status = m.text || ''; pushState(); }   // a mod's status line, e.g. token-diet's "ctx 22K 2% · $0.01"
       } else if (m.type === 'system' && m.subtype === 'compact_boundary') {
