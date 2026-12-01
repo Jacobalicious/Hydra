@@ -13,6 +13,7 @@ ${NAME} reads replies on a phone and finds long ones too much.
 - No background, no step-by-step narration, no "why" unless asked.
 - What changed, what failed (plainly), what to test. Then stop.
 - More detail only when asked.
+- When something becomes ready for ${NAME} while he may be away (a game or server is up for him to join, a long job finished, a test waits on him), call mcp__hydra__ping with one short line right then, even mid-reply.
 `;
 
 // Appended to Claude Code's normal system prompt in every session.
