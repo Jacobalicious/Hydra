@@ -819,6 +819,14 @@ function makeChatServer(r, quick) {
       tool('show', "Show " + NAME + " pictures or files right in this chat: photos, screenshots, diagrams, plots, PDFs, videos, any file. They appear inline wherever he has Hydra open, including his phone, so this is THE way to show him an image. Give full paths, or paths relative to the project.",
         { paths: z.array(z.string()).min(1).max(12).describe('Files to show'), caption: z.string().optional().describe('A short line shown with them') },
         async a => ({ content: [{ type: 'text', text: showFiles(r, a.paths, a.caption) }] })),
+      tool('ping', "Send " + NAME + " an alert right now (phone, PC toast and open pages), even mid-reply. Use it when something is ready for him or needs him and he may be away: a game/server is up for him to join, a long job finished, a test is waiting on him. Not for ordinary end-of-reply news (he is alerted then anyway).",
+        { message: z.string().min(1).max(200).describe('One short line, e.g. "Co-op world is up, join now"') },
+        async a => {
+          if (workerOf(r.project)) return text('Workers report to the lead instead; the lead pings ' + NAME + '.');
+          notify(projectName(r.project), a.message.trim(), r.project);
+          addChat(r.project, { kind: 'system', text: 'Pinged ' + NAME + ': ' + a.message.trim() });
+          return text('Sent.');
+        }),
       ...(isQuick(r.project) ? [tool('start_project', "Make a real project in " + PROJECTS_ROOT + " and start a Claude chat in it with your brief as its first message. That chat starts working right away; " + NAME + " gets a button here to open it. Use it when " + NAME + " wants something built (say yes to an idea, asks for a project). If a project folder with that name already exists there, the brief is sent to it instead of making a new one.",
         { name: z.string().min(1).describe('Short folder name, e.g. mystic-vale-sim'),
           shelf: z.string().optional().describe('Optional group folder inside ' + PROJECTS_ROOT + ' to put it in, e.g. "Side Quest"; must already exist'),
