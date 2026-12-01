@@ -1121,6 +1121,10 @@ function checkModel(r, actual) {
 async function consume(r) {
   try {
     for await (const m of r.q) {
+      // Claude starts a turn by itself when a background job finishes: show it as working too.
+      if (!r.busy && !r.stopping && (m.type === 'assistant' || m.type === 'stream_event' || (m.type === 'system' && m.subtype === 'init' && r.sessionId))) {
+        r.busy = true; r.turnStart = Date.now(); r.idleSince = null; pushState();
+      }
       if (m.type === 'system' && m.subtype === 'init') {
         r.sessionId = m.session_id; r.model = m.model || null;
         state.projects[r.project] = { ...(state.projects[r.project] || {}), accountId: r.accountId, sessionId: m.session_id };
