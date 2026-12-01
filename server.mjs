@@ -1166,7 +1166,7 @@ async function consume(r) {
         if (m.subtype === 'background_tasks_changed') { const old = new Map(bg); bg.clear(); for (const t of m.tasks || []) { if (old.has(t.task_id)) bg.set(t.task_id, old.get(t.task_id)); add(t); } }
         else if (m.subtype === 'task_started') add(m);
         else if (m.subtype === 'task_notification' || /^(completed|failed|killed)$/.test(m.patch?.status || '')) bg.delete(m.task_id);
-        console.log(`[bg] ${projectName(r.project)} ${m.subtype} ${m.task_id || ''} -> ${bg.size}`);
+        console.log(`[bg] ${projectName(r.project)} ${m.subtype} ${m.task_id || ''} -> ${[...bg.keys()].join(',') || 0}`);
         r.bg = [...bg.values()]; r.bgTasks = r.bg.length; pushState();
       } else if (m.type === 'system' && m.subtype === 'ui_status') {
         if (r.status !== m.text) { r.status = m.text || ''; pushState(); }   // a mod's status line, e.g. token-diet's "ctx 22K 2% · $0.01"
@@ -1467,6 +1467,14 @@ async function newChat(project) {
   send({ type: 'reset', project }); pushState();
 }
 
+async function stopBg(project) {
+  // The page's "Stop" on a leftover background job (e.g. a slow search Claude forgot about).
+  const r = runs.get(checkProject(project));
+  if (!r?.bg?.length) return;
+  for (const t of r.bg) { try { await r.q.stopTask(t.id); } catch (e) { console.log('[bg] stop failed', t.id, e.message); } }
+  r.bg = []; r.bgTasks = 0; addChat(r.project, { kind: 'system', text: 'Stopped the background job.' }); pushState();
+}
+
 async function stopNow(project) {
   project = checkProject(project);
   const r = runs.get(project);
@@ -1720,6 +1728,7 @@ const server = http.createServer(async (req, res) => {
         case '/api/note': writeNoteNow(b.project); break;
         case '/api/new': await newChat(b.project); break;
         case '/api/stop': await stopNow(b.project); break;
+        case '/api/stop-bg': await stopBg(b.project); break;
         case '/api/mode': await setMode(b.project, b.mode); break;
         case '/api/model': await setModel(b.project, b.model); break;
         case '/api/effort': await setEffort(b.project, b.effort); break;

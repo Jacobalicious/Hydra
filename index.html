@@ -428,6 +428,7 @@ svg.i.xs { width: 13px; height: 13px; }
 #status .dots i:nth-child(2) { animation-delay: .15s; } #status .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes bob { 0%, 80%, 100% { transform: scale(.5); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
 #status .tm { font-family: var(--mono); font-size: 12px; color: var(--faint); }
+#status .bgstop { color: var(--accent); margin-left: 10px; text-decoration: underline; cursor: pointer; }
 #status .prog { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); max-width: 55%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 #composer { position: relative; background: var(--panel); border: 1px solid var(--line2); border-radius: 22px; box-shadow: var(--shadow); transition: border-color .2s, box-shadow .2s; }
@@ -1567,7 +1568,7 @@ function drawStatus() {
   if (!navigator.onLine || offline) html = `<span style="color:var(--bad)">Lost touch with Hydra on the PC. Reconnecting…</span>`;
   else if (busyHere) html = permsOf(current).length ? `<span style="color:var(--accent)">Waiting for your OK</span>` : `<span class="dots"><i></i><i></i><i></i></span><span>Claude is working</span><span class="tm">${run.turnStart ? clock(Date.now() - run.turnStart) : ''}</span>${prog}`;
   else if (run?.bg?.length) { const t = run.bg[0], more = run.bg.length - 1;
-    html = `<span class="dots"><i></i><i></i><i></i></span><span>Running in the background${t.desc ? ': ' + esc(t.desc) : ''}${more ? ` (+${more} more)` : ''}</span><span class="tm">${clock(Date.now() - t.since)}</span>`; }
+    html = `<span class="dots"><i></i><i></i><i></i></span><span>Running in the background${t.desc ? ': ' + esc(t.desc) : ''}${more ? ` (+${more} more)` : ''}</span><span class="tm">${clock(Date.now() - t.since)}</span><a href="#" class="bgstop" onclick="post('/api/stop-bg', { project: current }); return false">Stop</a>`; }
   else if (waitingHere) html = 'Waiting for an account to reset…';
   else if (elsewhere) html = `<span style="color:var(--faint)">Claude is also working in ${elsewhere === 1 ? 'one other project' : elsewhere + ' other projects'}</span>`;
   $('#status').innerHTML = html;
