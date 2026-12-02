@@ -1550,7 +1550,8 @@ function drawAll() {
   $('#modStatus').textContent = run?.status || '';
 
   const working = (S.runs || []).filter(r => r.busy).length;
-  document.title = (S.perms.length ? '● ' : working > 1 ? `(${working}) ` : working ? '… ' : '') + (p ? p.name.split('\\').pop() + ' · ' : '') + 'Hydra';
+  setBadge(!!S.perms.length || callMe);
+  document.title = (S.perms.length || callMe ? '● ' : working > 1 ? `(${working}) ` : working ? '… ' : '') + (p ? p.name.split('\\').pop() + ' · ' : '') + 'Hydra';
   drawProjects();
 }
 function tickCountdown() { const el = $('#countdown'); if (el && S?.waiting?.length) el.textContent = S.resumeAt ? span(S.resumeAt - Date.now()) : '…'; }
@@ -2045,6 +2046,7 @@ function connect() {
     else if (ev.type === 'stream' && ev.project === current && !past) onStream(ev);
     else if (ev.type === 'reset' && ev.project === current) { if (past) past.saved = []; else { items = []; drawChat(); } }
     else if (ev.type === 'notify') {
+      if (document.hidden || !document.hasFocus()) { callMe = true; drawTop(); }
       if (document.hidden && pushSub) {}   // the phone's push alert covers it
       else if (document.hidden && onPC && 'Notification' in window && Notification.permission === 'granted') { try { new Notification(ev.title, { body: ev.body, icon: '/icon.svg' }); } catch {} }
       else if (!/done/i.test(ev.title) || document.hidden || (ev.project && ev.project !== current)) toast(ev.title, ev.body);
@@ -2052,6 +2054,20 @@ function connect() {
   };
   es.onerror = () => { offline = true; drawStatus(); };
 }
+// Tab icon gets an orange dot when a chat needs him (asking, done, pinged) and this tab isn't in front.
+let callMe = false, badgeOn = null, badgeImg = null;
+function drawTop() { if (S) { setBadge(!!S.perms.length || callMe); const t = document.title.replace(/^● /, ''); document.title = (S.perms.length || callMe ? '● ' : '') + t; } }
+function setBadge(on) {
+  if (on === badgeOn) return; badgeOn = on;
+  const link = document.querySelector('link[rel="icon"]');
+  if (!on) { link.type = 'image/svg+xml'; link.href = '/icon.svg?v=2'; return; }
+  const paint = () => { if (!badgeOn) return; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    g.drawImage(badgeImg, 0, 0, 64, 64); g.beginPath(); g.arc(48, 16, 15, 0, 7); g.fillStyle = '#ff7a2f'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#1a1a1a'; g.stroke();
+    link.type = 'image/png'; link.href = c.toDataURL('image/png'); };
+  if (badgeImg?.complete) paint(); else { badgeImg = new Image(); badgeImg.onload = paint; badgeImg.src = '/icon.svg?v=2'; }
+}
+function cleared() { if (callMe && !document.hidden && document.hasFocus()) { callMe = false; drawTop(); } }
+window.addEventListener('focus', cleared); document.addEventListener('visibilitychange', cleared);
 // The blue "done" dot goes away once he is actually looking at that chat.
 function markSeen() { if (current && S?.done?.includes(current) && !document.hidden && document.hasFocus()) post('/api/seen', { project: current }).catch(() => {}); }
 window.addEventListener('focus', markSeen);
