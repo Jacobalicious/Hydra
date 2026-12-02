@@ -90,8 +90,26 @@ async function act(a) {
 }
 
 // What the main chat may use itself; everything else on the screen goes through the helper.
-export const LOOK_TOOLS = ['screenshot', 'zoom', 'windows'].map(t => SCREEN_PREFIX + t);
-export const ALL_SCREEN_TOOLS = ['screenshot', 'zoom', 'windows', 'batch', 'click', 'move_mouse', 'drag', 'scroll', 'type', 'key', 'hold_key', 'focus_window', 'wait'].map(t => SCREEN_PREFIX + t);
+export const LOOK_TOOLS = ['screenshot', 'zoom', 'windows', 'window_screenshot'].map(t => SCREEN_PREFIX + t);
+export const ALL_SCREEN_TOOLS = ['screenshot', 'zoom', 'windows', 'batch', 'click', 'move_mouse', 'drag', 'scroll', 'type', 'key', 'hold_key', 'focus_window', 'wait', 'window_screenshot', 'window_click', 'window_type', 'window_key', 'window_scroll', 'park_window', 'unpark_window'].map(t => SCREEN_PREFIX + t);
+
+// Background windows: find one by title (exact first, else part of it).
+async function findWindow(title) {
+  const r = await run({ op: 'windows' });
+  const want = title.toLowerCase();
+  const w = (r.windows || []).find(w => w.title.toLowerCase() === want) || (r.windows || []).find(w => w.title.toLowerCase().includes(want));
+  if (!w) throw new Error(`No window title contains "${title}".`);
+  return w;
+}
+async function wshot(w) {
+  const r = await run({ op: 'wshot', id: w.id });
+  return { content: [
+    { type: 'image', data: r.data, mimeType: 'image/jpeg' },
+    { type: 'text', text: `Window "${w.title}" (${r.width}x${r.height}), taken without bringing it forward. Use x/y in this picture with the window_* tools. If it is black or blank, this app cannot be seen in the background.` },
+  ] };
+}
+const wafter = async (a, w, msg) => { if (!a.screenshot_after) return text(msg); await sleep(500); return wshot(w); };
+const WT = { title: z.string().describe('Part of the window title (from windows)') };
 
 // The helper: a cheaper model with its own short memory does the clicking, so
 // dozens of screenshots never pile up in the main chat (which re-reads all of
@@ -105,6 +123,7 @@ Be economical. Every screenshot you take is re-read on each of your later steps.
 - Start with one screenshot. After that, prefer actions with screenshot_after, or batch (several steps, one screenshot at the end) when you know where things are, e.g. click a field, select all, type a value, press enter.
 - To read small text or numbers, use zoom on that box instead of guessing or taking more full screenshots. Zoomed pictures are for reading only: click using full-screenshot coordinates.
 - Use wait (with its screenshot) only when something is actually loading.
+- If you were asked to keep it in the background (or ${NAME} is busy on the PC): park_window the app and use the window_* tools, which never bring it forward or move the mouse. If an app ignores them (blank picture, clicks do nothing), say so instead of taking over the screen.
 Stop and report instead of pushing on when: a sign-in or password box appears (never type passwords or codes; ${NAME} does that), something unexpected pops up, ${NAME} seems to be using the mouse, or the same step fails three times.`,
   tools: ALL_SCREEN_TOOLS,
   model: 'sonnet',
@@ -118,7 +137,7 @@ export function screenHook() {
   return [{ matcher: 'mcp__screen__.*', hooks: [async input => {
     if (input.agent_id || LOOK_TOOLS.includes(input.tool_name)) return {};
     return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny',
-      permissionDecisionReason: 'In this chat you can only look at the screen (screenshot, zoom, windows). To click, type or press keys, send the screen helper: the Agent tool with subagent_type "screen" and one clear task. It is much cheaper.' } };
+      permissionDecisionReason: 'In this chat you can only look at the screen (screenshot, zoom, windows, window_screenshot). To click, type or press keys, send the screen helper: the Agent tool with subagent_type "screen" and one clear task. It is much cheaper.' } };
   }] }, {
     // Helpers run in the foreground: a reply only counts as done (the "Claude is
     // done" ping, account switches, fresh chats) once its helpers have reported.
@@ -204,6 +223,24 @@ export function makeScreenServer() {
           await run({ op: 'focus', id: w.id }); await sleep(300);
           return a.screenshot_after ? shot() : text(`Brought "${w.title}" to the front.`);
         })),
+      tool('window_screenshot', 'See one window without bringing it to the front, even if it is covered or parked off-screen. Not for minimized windows (park_window them first).',
+        { ...WT }, wrap(async a => wshot(await findWindow(a.title))), { annotations: { readOnlyHint: true } }),
+      tool('window_click', "Click inside a window without bringing it forward or moving " + NAME + "'s mouse. x/y in that window's last window_screenshot. Works for most normal apps; games and some browsers ignore it (then use focus_window + click).",
+        { ...WT, ...XY, button: z.enum(['left', 'right', 'middle']).optional(), count: z.number().int().min(1).max(2).optional(), ...SA },
+        wrap(async a => { const w = await findWindow(a.title); await run({ op: 'wclick', id: w.id, x: a.x, y: a.y, button: a.button, count: a.count }); return wafter(a, w, 'Clicked.'); })),
+      tool('window_type', 'Type text into a window in the background (into its focused box; click the box with window_click first).',
+        { ...WT, text: z.string(), ...SA },
+        wrap(async a => { const w = await findWindow(a.title); await run({ op: 'wtype', id: w.id, text: a.text }, 120000); return wafter(a, w, 'Typed.'); })),
+      tool('window_key', 'Press keys in a window in the background: "enter", "tab", "down", "f5". Shortcuts with ctrl/alt often do not work this way.',
+        { ...WT, keys: z.string(), repeat: z.number().int().min(1).max(50).optional(), ...SA },
+        wrap(async a => { const w = await findWindow(a.title); await run({ op: 'wkey', id: w.id, keys: a.keys, repeat: a.repeat }); return wafter(a, w, 'Pressed.'); })),
+      tool('window_scroll', 'Scroll in a window in the background, at x/y of its window_screenshot (default its middle).',
+        { ...WT, direction: z.enum(['up', 'down', 'left', 'right']), amount: z.number().int().min(1).max(30).optional(), x: z.number().optional(), y: z.number().optional(), ...SA },
+        wrap(async a => { const w = await findWindow(a.title); await run({ op: 'wscroll', id: w.id, direction: a.direction, amount: a.amount || 3, x: a.x, y: a.y }); return wafter(a, w, 'Scrolled.'); })),
+      tool('park_window', "Move a window off to the side of all screens, without bringing it forward, so it never covers what " + NAME + " is doing. It keeps running and can still be used with the window_* tools. Also un-minimizes it.",
+        { ...WT }, wrap(async a => { const w = await findWindow(a.title); await run({ op: 'park', id: w.id }); return text(`Parked "${w.title}" off-screen.`); })),
+      tool('unpark_window', "Bring a parked window back onto the main screen (behind what " + NAME + " is using; it does not jump to the front).",
+        { ...WT }, wrap(async a => { const w = await findWindow(a.title); await run({ op: 'unpark', id: w.id }); return text(`Moved "${w.title}" back on screen.`); })),
       tool('wait', 'Wait a few seconds (for something to load), then take a screenshot.',
         { seconds: z.number().min(0.1).max(60), screenshot: z.boolean().optional().describe('Default true') },
         wrap(async a => { await sleep(a.seconds * 1000); return a.screenshot === false ? text('Waited.') : shot(); }), { annotations: { readOnlyHint: true } }),

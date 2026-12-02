@@ -1,4 +1,6 @@
 ## Done
+- Hidden browser (browser.mjs, mcp__browser__*): one headless Chrome for all chats, a tab per chat, over DevTools with Node's built-in WebSocket (no Playwright: installing it was blocked). Profile in <data>/browser. Tested standalone (search, read, elements, screenshot), not yet in a real chat.
+- Background windows (screen.mjs/ps1): window_screenshot (PrintWindow), window_click/type/key/scroll (PostMessage), park_window/unpark_window (off to the right of all screens, no focus). Tested on Notepad: picture + typing work; the click-then-type step looked flaky.
 - Self-update (`--auto-update`, passed by start.ps1): Hydra restarts itself ~30 s after its code changes, once no chat is working, has a background job, or is asking; runs `node --check` first. Tested on a spare port. The live copy (started 2026-11-30 15:00) has it.
 - Background jobs show: status line under the chat shows dots + "Running in the background: <what>" + timer; sidebar says the same. Confirmed live (mystic-vale-sim). Tracks background_tasks_changed + task_started/updated/notification (probes/bg-probe.mjs shows the events).
 - Quick chats can start a project: mcp__hydra__start_project (name, shelf, brief) makes the folder (or reuses an existing one), starts its chat with the brief, and puts an "Open it" button in the quick chat. Untested in a real chat yet.
@@ -17,6 +19,7 @@
 - Committed but not live yet: when a background job finishes, Claude starts a turn by itself; consume() now marks the run busy on its first assistant/stream message so the page shows "Claude is working" (before, silk-song-server looked idle while working). Goes live on the next self-update (waits until no chat has a background job) or a manual Stop/Start Hydra. Then check it on a real chat.
 
 ## Next
+- Try both in a real chat: "look up X" (should use mcp__browser__go) and "open Notepad in the background and type hi".
 - Once the self-start fix is live: confirm a self-started turn shows as working, and that self-update actually fires on the live copy (server.log says "restarting to pick it up").
 - Watch a real chat use keep_going.
 - setup.ps1 has never run on a fresh PC: a friend is the first real test; fix whatever they hit.

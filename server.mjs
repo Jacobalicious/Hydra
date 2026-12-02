@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { query, createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { makeScreenServer, SCREEN_PREFIX, SCREEN_AGENT, screenHook } from './screen.mjs';
+import { makeBrowserServer } from './browser.mjs';
 import { makePush } from './push.mjs';
 import { NAME, PROJECTS_ROOT, DATA_DIR } from './me.mjs';
 import { sessionRules, handoffBrief, quickHandoffBrief, newProjectBrief, workerBrief, workerReport, WRITE_NOTE_NOW, HANDOFF_FILE } from './prompts.mjs';
@@ -1014,11 +1015,12 @@ function startRun({ project, account, prompt, resume, lastUserMsg }) {
       allowedTools: [
         'mcp__hydra__new_chat', 'mcp__hydra__show', 'mcp__hydra__start_project',
         'mcp__hydra__start_worker', 'mcp__hydra__message_worker', 'mcp__hydra__close_worker',
+        'mcp__browser',   // the hidden browser never touches the user's screen, so no asking
         ...['Bash', 'PowerShell'].flatMap(t => ['status', 'diff', 'log', 'add', 'commit'].map(g => `${t}(git ${g}:*)`)),
         `Read(${UPLOADS_DIR.replace(/\\/g, '/')}/**)`,
         ...(isQuick(project) ? ['WebSearch', 'WebFetch'] : []),
       ],
-      mcpServers: { screen: makeScreenServer(), hydra: makeChatServer(r, isQuick(project) || !!workerOf(project)) },
+      mcpServers: { screen: makeScreenServer(), browser: makeBrowserServer(project), hydra: makeChatServer(r, isQuick(project) || !!workerOf(project)) },
       agents: { screen: SCREEN_AGENT },
       hooks: { PreToolUse: screenHook() },
       plugins: plugins(),
@@ -1611,7 +1613,7 @@ const PAGE = path.join(HERE, 'index.html');
 // Changes whenever index.html does, so a page left open (his phone) reloads itself after an update.
 // True when the server's own code changed on disk after it started: the page is new but the server is not.
 const STARTED = Date.now();
-const serverStale = () => ['server.mjs', 'prompts.mjs', 'screen.mjs', 'push.mjs'].some(f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs > STARTED; } catch { return false; } });
+const serverStale = () => ['server.mjs', 'prompts.mjs', 'screen.mjs', 'browser.mjs', 'push.mjs'].some(f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs > STARTED; } catch { return false; } });
 const pageVersion = () => { try { return String(Math.round(fs.statSync(PAGE).mtimeMs)); } catch { return '0'; } };
 // Files the page loads, served from this folder (no internet needed for them).
 const VENDOR = {
@@ -1815,7 +1817,7 @@ async function selfUpdate() {
   if (updating || !process.argv.includes('--auto-update') || !serverStale()) return;
   quietChecks = quietNow() ? quietChecks + 1 : 0;
   if (quietChecks < 2) return;                       // quiet for two checks in a row (~30 s)
-  for (const f of ['server.mjs', 'prompts.mjs', 'screen.mjs', 'push.mjs', 'me.mjs']) {
+  for (const f of ['server.mjs', 'prompts.mjs', 'screen.mjs', 'browser.mjs', 'push.mjs', 'me.mjs']) {
     try { await promisify(execFile)(process.execPath, ['--check', path.join(HERE, f)]); }
     catch { console.error(`Not updating: ${f} has an error in it.`); return; }   // a broken edit must not take Hydra down
   }

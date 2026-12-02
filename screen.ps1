@@ -3,7 +3,7 @@
 # time over stdin/stdout. Ends by itself when Hydra closes stdin.
 $ErrorActionPreference = 'Stop'
 
-Add-Type -TypeDefinition @'
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -89,6 +89,91 @@ public static class MCScreen {
     Key(0x12, false); Key(0x12, true);
     return SetForegroundWindow(h);
   }
+
+  // ---- Background windows: see and use a window without bringing it to the front. ----
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO { public int cbSize, flags; public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret; public RECT rcCaret; }
+  [StructLayout(LayoutKind.Sequential)] struct WINDOWPLACEMENT { public int length, flags, showCmd; public POINT minPos, maxPos; public RECT normal; }
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr h, POINT p, uint flags);
+  [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint tid, ref GUITHREADINFO g);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT p);
+  [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT p);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+
+  public static RECT Rect(long id) { RECT r; if (!IsWindow(new IntPtr(id))) throw new Exception("That window is gone; list windows again."); GetWindowRect(new IntPtr(id), out r); return r; }
+
+  // PW_RENDERFULLCONTENT (2) also gets windows drawn by the GPU (browsers, Electron).
+  public static System.Drawing.Bitmap Capture(long id) {
+    IntPtr h = new IntPtr(id);
+    if (IsIconic(h)) throw new Exception("That window is minimized, so it has no picture. Use park_window first (it restores it off-screen without bringing it forward).");
+    RECT r = Rect(id);
+    var bmp = new System.Drawing.Bitmap(Math.Max(1, r.Right - r.Left), Math.Max(1, r.Bottom - r.Top));
+    using (var g = System.Drawing.Graphics.FromImage(bmp)) { IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc); }
+    return bmp;
+  }
+
+  // The innermost child window under a point (screen coordinates), even if covered or off-screen.
+  public static IntPtr Deepest(IntPtr top, int sx, int sy) {
+    IntPtr cur = top;
+    for (int i = 0; i < 30; i++) {
+      POINT p; p.X = sx; p.Y = sy; ScreenToClient(cur, ref p);
+      IntPtr c = ChildWindowFromPointEx(cur, p, 1 | 4);   // skip invisible + transparent
+      if (c == IntPtr.Zero || c == cur) break;
+      cur = c;
+    }
+    return cur;
+  }
+  static IntPtr LParam(IntPtr h, int sx, int sy) { POINT p; p.X = sx; p.Y = sy; ScreenToClient(h, ref p); return new IntPtr((p.Y << 16) | (p.X & 0xFFFF)); }
+
+  public static long Click(long id, int sx, int sy, int button, int count) {
+    IntPtr h = Deepest(new IntPtr(id), sx, sy), lp = LParam(h, sx, sy);
+    uint down = button == 1 ? 0x204u : button == 2 ? 0x207u : 0x201u, mk = button == 1 ? 2u : button == 2 ? 16u : 1u;
+    PostMessage(h, 0x200, IntPtr.Zero, lp);
+    for (int i = 0; i < count; i++) {
+      PostMessage(h, i == 0 ? down : down + 2, new IntPtr(mk), lp);   // 2nd press = double-click message
+      System.Threading.Thread.Sleep(30);
+      PostMessage(h, down + 1, IntPtr.Zero, lp);
+      System.Threading.Thread.Sleep(50);
+    }
+    return h.ToInt64();
+  }
+  public static void Wheel(long id, int sx, int sy, int delta, bool horizontal) {
+    IntPtr h = Deepest(new IntPtr(id), sx, sy);
+    PostMessage(h, horizontal ? 0x20Eu : 0x20Au, new IntPtr(delta << 16), new IntPtr((sy << 16) | (sx & 0xFFFF)));
+  }
+  // Where typing goes: the window's focused control, else the last thing clicked, else the window.
+  public static IntPtr FocusOf(long id, long lastClicked) {
+    IntPtr h = new IntPtr(id);
+    GUITHREADINFO g = new GUITHREADINFO(); g.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+    if (GetGUIThreadInfo(GetWindowThreadProcessId(h, IntPtr.Zero), ref g) && g.hwndFocus != IntPtr.Zero) return g.hwndFocus;
+    if (lastClicked != 0 && IsWindow(new IntPtr(lastClicked))) return new IntPtr(lastClicked);
+    return h;
+  }
+  public static void Chars(IntPtr h, string s) { foreach (char c in s) { if (c == '\r') continue; PostMessage(h, 0x102, new IntPtr(c == '\n' ? 13 : c), new IntPtr(1)); System.Threading.Thread.Sleep(5); } }
+  public static void VKey(IntPtr h, int vk, bool up) {
+    long sc = MapVirtualKey((uint)vk, 0);
+    long lp = 1 | (sc << 16) | (up ? (3L << 30) : 0);
+    PostMessage(h, up ? 0x101u : 0x100u, new IntPtr(vk), new IntPtr(lp));
+  }
+
+  // Park: show the window off to the right of every screen without bringing it forward
+  // (restores it if minimized), so it keeps drawing but never covers anything.
+  public static void Park(long id, int x, int y) {
+    IntPtr h = new IntPtr(id);
+    WINDOWPLACEMENT p = new WINDOWPLACEMENT(); p.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
+    GetWindowPlacement(h, ref p);
+    int w = p.normal.Right - p.normal.Left, ht = p.normal.Bottom - p.normal.Top;
+    p.normal.Left = x; p.normal.Top = y; p.normal.Right = x + w; p.normal.Bottom = y + ht;
+    p.showCmd = 4;   // SW_SHOWNOACTIVATE
+    SetWindowPlacement(h, ref p);
+    SetWindowPos(h, new IntPtr(1), x, y, 0, 0, 0x0001 | 0x0010);   // bottom of the pile, no resize, no activate
+  }
+  public static void Unpark(long id, int x, int y) { SetWindowPos(new IntPtr(id), IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0010); }
 }
 '@
 
@@ -158,6 +243,26 @@ function Hold($keys, [int]$ms) {
 }
 function Mods($list) { if ($list) { , (Parse-Keys ($list -join '+')) } else { , @() } }
 function Button($name) { @{ left = @(2, 4); right = @(8, 16); middle = @(32, 64) }[$(if ($name) { $name } else { 'left' })] }
+
+# Background windows: each window picture's scale, so window_click knows where to land.
+$script:wscale = @{}; $script:wlast = @{}
+function Encode($bmp, [long]$q) {
+  $s = [Math]::Min(1.0, [Math]::Min($MaxW / $bmp.Width, $MaxH / $bmp.Height))
+  $w = [int][Math]::Round($bmp.Width * $s); $h = [int][Math]::Round($bmp.Height * $s)
+  $small = New-Object System.Drawing.Bitmap $w, $h
+  $g2 = [System.Drawing.Graphics]::FromImage($small); $g2.InterpolationMode = 'HighQualityBicubic'; $g2.DrawImage($bmp, 0, 0, $w, $h)
+  $ms = New-Object System.IO.MemoryStream
+  $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+  $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+  $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), $q
+  $small.Save($ms, $jpg, $ep); $g2.Dispose(); $small.Dispose()
+  @{ data = [Convert]::ToBase64String($ms.ToArray()); width = $w; height = $h; scale = $s }
+}
+function WPoint($c) {
+  $r = [MCScreen]::Rect([long]$c.id); $s = $script:wscale["$($c.id)"]
+  if (-not $s) { throw 'Take a window_screenshot of this window first, so x/y mean something.' }
+  @([int]($r.Left + [double]$c.x / $s), [int]($r.Top + [double]$c.y / $s))
+}
 
 function Run($c) {
   switch ($c.op) {
@@ -268,6 +373,46 @@ function Run($c) {
       return @{ windows = @([MCScreen]::Windows() | ForEach-Object { @{ id = $_[0]; title = $_[1]; x = $_[2]; y = $_[3]; w = $_[4]; h = $_[5]; active = $_[6]; minimized = $_[7] } }) }
     }
     'focus' { return @{ focused = [MCScreen]::Focus([long]$c.id) } }
+    'wshot' {
+      $bmp = [MCScreen]::Capture([long]$c.id)
+      $e = Encode $bmp 80; $script:wscale["$($c.id)"] = $e.scale; $bmp.Dispose()
+      return @{ data = $e.data; width = $e.width; height = $e.height }
+    }
+    'wclick' {
+      $p = WPoint $c
+      $b = @{ left = 0; right = 1; middle = 2 }[$(if ($c.button) { $c.button } else { 'left' })]
+      $script:wlast["$($c.id)"] = [MCScreen]::Click([long]$c.id, $p[0], $p[1], $b, [Math]::Max(1, [int]$c.count))
+      return @{}
+    }
+    'wscroll' {
+      $p = if ($null -ne $c.x) { WPoint $c } else { $r = [MCScreen]::Rect([long]$c.id); @([int](($r.Left + $r.Right) / 2), [int](($r.Top + $r.Bottom) / 2)) }
+      $d = @{ up = 120; down = -120; left = -120; right = 120 }[$c.direction]
+      for ($i = 0; $i -lt [Math]::Max(1, [int]$c.amount); $i++) { [MCScreen]::Wheel([long]$c.id, $p[0], $p[1], $d, ($c.direction -in 'left', 'right')); Start-Sleep -Milliseconds 40 }
+      return @{}
+    }
+    'wtype' {
+      $h = [MCScreen]::FocusOf([long]$c.id, [long]$script:wlast["$($c.id)"])
+      [MCScreen]::Chars($h, [string]$c.text); return @{}
+    }
+    'wkey' {
+      $h = [MCScreen]::FocusOf([long]$c.id, [long]$script:wlast["$($c.id)"])
+      $keys = Parse-Keys $c.keys
+      for ($n = 0; $n -lt [Math]::Max(1, [int]$c.repeat); $n++) {
+        foreach ($k in $keys) { if ($k -is [string]) { throw 'Mouse buttons are not keys here; use window_click' }; [MCScreen]::VKey($h, [int]$k, $false) }
+        for ($i = $keys.Count - 1; $i -ge 0; $i--) { [MCScreen]::VKey($h, [int]$keys[$i], $true) }
+        Start-Sleep -Milliseconds 40
+      }
+      return @{}
+    }
+    'park' {
+      $v = [System.Windows.Forms.SystemInformation]::VirtualScreen
+      [MCScreen]::Park([long]$c.id, ($v.Right + 200), $v.Top); return @{}
+    }
+    'unpark' {
+      $b = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $r = [MCScreen]::Rect([long]$c.id)
+      [MCScreen]::Unpark([long]$c.id, [int]($b.X + [Math]::Max(0, ($b.Width - ($r.Right - $r.Left)) / 2)), [int]($b.Y + [Math]::Max(0, ($b.Height - ($r.Bottom - $r.Top)) / 2)))
+      return @{}
+    }
     default { throw "Unknown op '$($c.op)'" }
   }
 }

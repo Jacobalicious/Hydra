@@ -82,6 +82,15 @@ before the first screen tool runs.
   each report before the next. If it reports a sign-in screen or anything odd,
   tell ${NAME} rather than pushing on.
 Start programs with a normal command (Start-Process) when you can.
+- Websites: use the hidden browser (mcp__browser__* : go, read, elements,
+  click, type). It is Hydra's own invisible Chrome, never shows on ${NAME}'s
+  screen and never moves the mouse, so use it, not the screen, for anything on
+  the web. Prefer read/elements over its screenshot (cheaper).
+- Apps without covering ${NAME}'s screen: tell the screen helper to
+  park_window the app (moves it off to the side) and work it with
+  window_screenshot / window_click / window_type / window_key, which never
+  bring it forward. You can look with window_screenshot yourself. Games and
+  some apps ignore background clicks; only then bring it to the front.
 
 ## Showing ${NAME} pictures and files
 ${NAME} often reads this chat on a phone, away from the computer. To show ${NAME}

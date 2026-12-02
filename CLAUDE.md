@@ -22,6 +22,10 @@ Keep it small: no framework, no build step.
   Screenshots are 1024x640; `zoom` reads small text; `batch` = several actions, one screenshot.
   SDK gotcha: one invalid field in `agents` (e.g. `autoCompactWindow` < 100000) silently
   drops *every* custom agent; the CLI debug log says "Error parsing agents".
+- `browser.mjs` — the hidden browser (`mcp__browser__*`, every chat, no asking): one headless Chrome/Edge
+  (profile `<data>/browser`), a tab per chat, raw DevTools protocol over Node's WebSocket. Text-first tools
+  (go/read/elements/click by number); screenshot only when needed. Background-window tools live in screen.mjs
+  (`window_*`, `park_window`): PrintWindow + PostMessage, so apps can be used without coming to the front.
 - `mcp__hydra__new_chat` (in server.mjs, project chats only): Claude closes its own chat
   after the reply and starts a fresh one from HANDOFF.md with the task it gave.
 - Workers (`start_worker` / `message_worker` / `close_worker`, project chats only): the lead chat
