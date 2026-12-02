@@ -1788,6 +1788,24 @@ server.listen(PORT, HOST, async () => {
 });
 setInterval(() => { checkTailscale().catch(() => {}); }, 5 * 60 * 1000);
 
+// Low disk: a full drive makes every chat die with ENOSPC, so warn well before.
+// Once per drive below 20 GB free; again only after it went back above 30 GB.
+const lowDisk = new Set();
+function checkDisk() {
+  for (const root of new Set([PROJECTS_ROOT, DATA_DIR].map(p => path.parse(path.resolve(p)).root.toUpperCase()))) {
+    fs.statfs(root, (err, s) => {
+      if (err) return;
+      const gb = s.bavail * s.bsize / 1e9;
+      if (gb < 20 && !lowDisk.has(root)) {
+        lowDisk.add(root);
+        notify('Disk almost full', `${root} has only ${gb.toFixed(1)} GB free. Chats crash when it runs out.`);
+      } else if (gb > 30) lowDisk.delete(root);
+    });
+  }
+}
+checkDisk();
+setInterval(checkDisk, 10 * 60 * 1000);
+
 // Self-update: when Hydra's own code changed (Claude edited it), restart by itself
 // as soon as nothing is going on, so nobody has to Stop/Start it by hand. Chats carry
 // on afterwards from their session ids. Only for the copy start.ps1 launched (--auto-update).

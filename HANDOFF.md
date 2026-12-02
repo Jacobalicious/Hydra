@@ -12,6 +12,7 @@
 - Mic button in the composer (browser speech-to-text, Chrome/Edge/Safari; needs https or 127.0.0.1). Not tested on a phone yet.
 - Every chat gets REPLY_STYLE (short, bullets); project chats start workers on their own when a job splits.
 
+- Low-disk alert: notify() once when the projects/data drive drops below 20 GB free (checkDisk, every 10 min).
 ## In progress
 - Committed but not live yet: when a background job finishes, Claude starts a turn by itself; consume() now marks the run busy on its first assistant/stream message so the page shows "Claude is working" (before, silk-song-server looked idle while working). Goes live on the next self-update (waits until no chat has a background job) or a manual Stop/Start Hydra. Then check it on a real chat.
 
