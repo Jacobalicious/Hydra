@@ -1038,7 +1038,7 @@ function startRun({ project, account, prompt, resume, lastUserMsg }) {
       ],
       mcpServers: { screen: makeScreenServer(), browser: makeBrowserServer(project), hydra: makeChatServer(r, isQuick(project) || !!workerOf(project)) },
       agents: { screen: SCREEN_AGENT },
-      hooks: { PreToolUse: screenHook() },
+      hooks: { PreToolUse: [...screenHook(), backupsHook] },
       plugins: plugins(),
       canUseTool: (toolName, toolInput, opts) => askUser(r, toolName, toolInput, opts),
     },
@@ -1497,7 +1497,16 @@ async function newChat(project) {
 // their current text, but every older version is cut out of git history (and GitHub, by
 // force-pushing branches that track a remote), so a fresh chat can't dig up old notes.
 // A bundle of the whole repo is saved first in <data>/backups.
-const NOTE_FILE = /(^|\/)(claude|handoff|notes)\.md$/i;
+// Chats never get to look at those backups (any tool, any spelling of the path).
+const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
+const backupsKey = s => String(s).toLowerCase().replace(/\\+/g, '/');
+const BACKUPS_RE = new RegExp(`(${backupsKey(BACKUPS_DIR).replace(/[.*+?^${}()|[\]]/g, '\\$&')}|\\.(hydra|multiclaude)/+backups)`);
+const backupsHook = { matcher: '.*', hooks: [async input => {
+  if (!BACKUPS_RE.test(backupsKey(JSON.stringify(input.tool_input || {})))) return {};
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny',
+    permissionDecisionReason: 'That folder holds Hydra\'s private backups. Chats may not read, list or change it.' } };
+}] };
+const NOTE_FILE =/(^|\/)(claude|handoff|notes)\.md$/i;
 async function wipeNotesHistory(project) {
   const p = checkProject(project);
   if (!fs.existsSync(path.join(p, '.git'))) throw new Error('This project has no git history.');
@@ -1513,7 +1522,7 @@ async function wipeNotesHistory(project) {
   // Keep today's text.
   const keep = {};
   for (const f of hist) { const fp = path.join(p, f); if (fs.existsSync(fp)) keep[f] = fs.readFileSync(fp); }
-  const bdir = path.join(DATA_DIR, 'backups'); fs.mkdirSync(bdir, { recursive: true });
+  const bdir = BACKUPS_DIR; fs.mkdirSync(bdir, { recursive: true });
   const bundle = path.join(bdir, `${path.basename(p)}-${new Date().toISOString().replace(/[:.]/g, '-')}.bundle`);
   await must('bundle', 'create', bundle, '--all');
   await gitOk(p, 'checkout', '--', ...hist.filter(f => keep[f]));
