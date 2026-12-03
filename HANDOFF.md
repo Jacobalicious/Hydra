@@ -14,6 +14,7 @@
 - Mic button in the composer (browser speech-to-text, Chrome/Edge/Safari; needs https or 127.0.0.1). Not tested on a phone yet.
 - Every chat gets REPLY_STYLE (short, bullets); project chats start workers on their own when a job splits.
 
+- Bare web addresses in replies (amazon.com/dp/…) are clickable (linkBare in index.html). Not yet seen on the phone.
 - Low-disk alert: notify() once when the projects/data drive drops below 20 GB free (checkDisk, every 10 min).
 ## In progress
 - Committed but not live yet: when a background job finishes, Claude starts a turn by itself; consume() now marks the run busy on its first assistant/stream message so the page shows "Claude is working" (before, silk-song-server looked idle while working). Goes live on the next self-update (waits until no chat has a background job) or a manual Stop/Start Hydra. Then check it on a real chat.
@@ -27,6 +28,8 @@
 - Optional: parked messages (`waits`) live only in memory; persist them if a restart dropping them bites.
 
 ## Must know
+- Installing npm packages (e.g. @playwright/mcp) was blocked by the auto-mode check; the hidden browser deliberately needs no package.
+- Testing window_* tools: never park/kill the owner's real windows (Notepad is one tabbed process holding their files); unpark anything you park. An unsaved test tab "hydratest.txt" may still be open in their Notepad.
 - When a background job finishes, the CLI starts a turn by itself (no message from Hydra); consume() marks the run busy on its first assistant/stream message so the page shows it.
 - Self-update waits while any chat has a background job, so a long training run delays it.
 - Restarting Hydra from inside a chat: Stop Hydra kills the tree incl. the chat; launch the restart via `Invoke-CimMethod Win32_Process Create` (escapes the tree) with a delay. A detached powershell spawned from node dies at once (no console), so self-update relaunches node directly.
