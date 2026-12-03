@@ -849,6 +849,22 @@ function makeChatServer(r, quick) {
             return { content: [{ type: 'text', text: `Started: ${target}. A chat there is working on the brief now, and ${NAME} has a button here to open it. Finish with one short line.` }] };
           } catch (e) { return { content: [{ type: 'text', text: 'Could not start it: ' + (e.message || e) }], isError: true }; }
         })] : []),
+      ...(workerOf(r.project) ? [] : [tool('send_to_project', "Continue in another project's chat: send it a message (it starts working right away, in its own chat) and " + NAME + " gets a button here to open it. Use it when " + NAME + " wants to carry this on in another project, or the work belongs there. Commit and update that project's HANDOFF.md first if you changed it.",
+        { project: z.string().min(1).describe('The project folder, relative to ' + PROJECTS_ROOT + ' (e.g. "Side Quest\\\\mystic-vale-sim") or just its folder name'),
+          message: z.string().min(1).describe('The first message there: the task plus everything decided here that it needs. It does NOT see this chat.') },
+        async a => {
+          try {
+            const want = String(a.project).replace(/[\\/]+/g, path.sep).replace(/[\\/]+$/, '').toLowerCase();
+            const all = projects().filter(x => !sameDir(x, r.project));
+            let hits = all.filter(x => x.toLowerCase() === want || path.relative(PROJECTS_ROOT, x).toLowerCase() === want);
+            if (!hits.length) hits = all.filter(x => path.basename(x).toLowerCase() === path.basename(want));
+            if (hits.length !== 1) return { content: [{ type: 'text', text: hits.length ? 'Several projects match: ' + hits.map(x => path.relative(PROJECTS_ROOT, x)).join(', ') + '. Give the full relative path.' : 'No project matches "' + a.project + '".' }], isError: true };
+            const target = hits[0];
+            await sendMessage(target, `(From the ${projectName(r.project)} chat) ` + a.message.trim());
+            addChat(r.project, { kind: 'project', text: projectName(target), path: target });
+            return text(`Sent to ${projectName(target)}; its chat is working on it now and ${NAME} has a button here to open it. Finish with one short line.`);
+          } catch (e) { return { content: [{ type: 'text', text: 'Could not send it: ' + (e.message || e) }], isError: true }; }
+        })]),
       ...(quick ? [] : [tool('new_chat', "Start a new chat in this project once this reply ends. This chat closes, and the new one gets HANDOFF.md, the uncommitted changes and your message as its task. Use it when one part of the work is done and the next part is better started fresh (this chat is long or full of screenshots), or when " + NAME + " asks for a new chat. Update and commit HANDOFF.md BEFORE calling it, then end your reply with one short line to the user.",
         { message: z.string().min(1).describe('The first message of the new chat: the task, in a sentence or two, as ' + NAME + ' would say it') },
         async a => {
@@ -1013,7 +1029,7 @@ function startRun({ project, account, prompt, resume, lastUserMsg }) {
       systemPrompt: { type: 'preset', preset: 'claude_code', append: sessionRules(extraInstructions(account), isQuick(project), !!workerOf(project)) },
       settings: { includeCoAuthoredBy: false, attribution: { commit: '', pr: '' } },
       allowedTools: [
-        'mcp__hydra__new_chat', 'mcp__hydra__show', 'mcp__hydra__start_project',
+        'mcp__hydra__new_chat', 'mcp__hydra__show', 'mcp__hydra__start_project', 'mcp__hydra__send_to_project',
         'mcp__hydra__start_worker', 'mcp__hydra__message_worker', 'mcp__hydra__close_worker',
         'mcp__browser',   // the hidden browser never touches the user's screen, so no asking
         ...['Bash', 'PowerShell'].flatMap(t => ['status', 'diff', 'log', 'add', 'commit'].map(g => `${t}(git ${g}:*)`)),

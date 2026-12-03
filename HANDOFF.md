@@ -16,6 +16,7 @@
 
 - Bare web addresses in replies (amazon.com/dp/…) are clickable (linkBare in index.html). Not yet seen on the phone.
 - Low-disk alert: notify() once when the projects/data drive drops below 20 GB free (checkDisk, every 10 min).
+- Any chat (not workers) can hand work to another project: mcp__hydra__send_to_project (project path or folder name, message) sends it there as a message and adds an "Open it" button. Untested in a real chat yet.
 ## In progress
 - Committed but not live yet: when a background job finishes, Claude starts a turn by itself; consume() now marks the run busy on its first assistant/stream message so the page shows "Claude is working" (before, silk-song-server looked idle while working). Goes live on the next self-update (waits until no chat has a background job) or a manual Stop/Start Hydra. Then check it on a real chat.
 
