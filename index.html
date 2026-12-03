@@ -1793,6 +1793,7 @@ $('#topacts').addEventListener('click', async e => {
       mi('note', 'Write the handoff note now', runHere ? 'Claude brings HANDOFF.md up to date and commits it.' : 'Only while a conversation is running here.', 'note', false, runHere ? '' : 'off'),
       mi('switch', 'Switch account now', 'Move this project to the next account.', 'swap'),
       !p.git ? mi('git', 'Set up git', 'Needed for safe handoffs.', 'git') : '',
+      p.git && !p.worker ? mi('wipenotes', 'Wipe notes history', 'Keeps CLAUDE.md, HANDOFF.md, NOTES.md as they are now; erases their old versions from git and GitHub.', 'trash', false, 'danger') : '',
       '<div class="msep"></div>',
       mi('copy', 'Copy folder path', p.path, 'copy'),
       p.added ? mi('remove', 'Remove from list', 'The folder itself is not touched.', 'trash', false, 'danger') : '',
@@ -1802,6 +1803,12 @@ $('#topacts').addEventListener('click', async e => {
       if (v === 'note') { if (runHere) post('/api/note', { project: current }); else toast('Nothing running here', 'The note is as current as the last session left it.'); }
       if (v === 'switch') post('/api/switch', { project: current });
       if (v === 'git') { await post('/api/git-init', { project: current }); await loadProjects(); openProject(current); }
+      if (v === 'wipenotes') {
+        if (!confirm('Erase every old version of CLAUDE.md, HANDOFF.md and NOTES.md from this project\'s git history and GitHub? Today\'s versions stay. This stops the current chat and starts a fresh one. A backup is kept on this PC.')) return;
+        toast('Wiping notes history…', 'This can take a minute.');
+        const r = await post('/api/wipe-notes', { project: current });
+        if (r?.text) toast('Notes history wiped', r.text.split('. Backup')[0]);
+      }
       if (v === 'copy') { copyText(p.path); toast('Copied the folder path'); }
       if (v === 'remove') { await post('/api/folder/remove', { path: p.path }); current = null; items = []; await loadProjects(); drawChat(); drawAll(); }
     });

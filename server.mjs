@@ -1493,6 +1493,58 @@ async function newChat(project) {
   send({ type: 'reset', project }); pushState();
 }
 
+// "Wipe notes history": the note files (CLAUDE.md, HANDOFF.md, NOTES.md, any folder) keep
+// their current text, but every older version is cut out of git history (and GitHub, by
+// force-pushing branches that track a remote), so a fresh chat can't dig up old notes.
+// A bundle of the whole repo is saved first in <data>/backups.
+const NOTE_FILE = /(^|\/)(claude|handoff|notes)\.md$/i;
+async function wipeNotesHistory(project) {
+  const p = checkProject(project);
+  if (!fs.existsSync(path.join(p, '.git'))) throw new Error('This project has no git history.');
+  if (leadWorkers(p).length) throw new Error('Close its workers first.');
+  const r = runs.get(p); if (r) await endRun(r);
+  waits.delete(p);
+  const must = async (...a) => { const x = await gitOk(p, ...a); if (!x.ok) throw new Error(`git ${a[0]} failed: ${x.out.slice(0, 300)}`); return x.out; };
+  const dirty = (await must('status', '--porcelain', '--untracked-files=no')).split('\n').filter(Boolean)
+    .map(l => l.slice(3).replace(/^"|"$/g, '')).filter(f => !NOTE_FILE.test(f.split(' -> ').pop()));
+  if (dirty.length) throw new Error(`Commit or undo these changes first: ${dirty.slice(0, 5).join(', ')}`);
+  const hist = [...new Set((await must('log', '--branches', '--tags', '--name-only', '--format=')).split('\n').map(s => s.trim()).filter(f => NOTE_FILE.test(f)))];
+  if (!hist.length) return 'No note files in this project\'s history, nothing to wipe.';
+  // Keep today's text.
+  const keep = {};
+  for (const f of hist) { const fp = path.join(p, f); if (fs.existsSync(fp)) keep[f] = fs.readFileSync(fp); }
+  const bdir = path.join(DATA_DIR, 'backups'); fs.mkdirSync(bdir, { recursive: true });
+  const bundle = path.join(bdir, `${path.basename(p)}-${new Date().toISOString().replace(/[:.]/g, '-')}.bundle`);
+  await must('bundle', 'create', bundle, '--all');
+  await gitOk(p, 'checkout', '--', ...hist.filter(f => keep[f]));
+  const q = s => `'${s.replace(/'/g, `'\\''`)}'`;
+  const filter = `git rm -r --cached --ignore-unmatch -q -- ${hist.map(q).join(' ')}`;
+  const fb = await execFileP('git', ['filter-branch', '-f', '--prune-empty', '--index-filter', filter, '--', '--branches', '--tags'],
+    { cwd: p, maxBuffer: 50 * 1024 * 1024, windowsHide: true, env: { ...process.env, FILTER_BRANCH_SQUELCH_WARNING: '1' } })
+    .then(() => null, e => String(e.stderr || e.message));
+  for (const f of Object.keys(keep)) { const fp = path.join(p, f); fs.mkdirSync(path.dirname(fp), { recursive: true }); fs.writeFileSync(fp, keep[f]); }
+  if (fb) throw new Error(`Rewriting history failed (nothing was pushed; backup: ${bundle}): ${fb.slice(-300)}`);
+  // Drop git's own leftovers so the old versions are really gone from this PC too.
+  for (const ref of (await git(p, 'for-each-ref', '--format=%(refname)', 'refs/original/')).split('\n').filter(Boolean)) await gitOk(p, 'update-ref', '-d', ref);
+  await gitOk(p, 'stash', 'clear');
+  await gitOk(p, 'reflog', 'expire', '--expire=now', '--all');
+  await gitOk(p, 'gc', '--prune=now', '-q');
+  const kept = Object.keys(keep);
+  if (kept.length) { await must('add', '-f', '--', ...kept); await gitOk(p, 'commit', '-q', '-m', 'Project notes'); }
+  // Push only branches that already track a remote (never publish local-only branches).
+  const pushed = [], failed = [];
+  for (const line of (await git(p, 'for-each-ref', '--format=%(refname:short) %(upstream:remotename) %(upstream:short)', 'refs/heads')).split('\n')) {
+    const [br, remote, up] = line.trim().split(' ');
+    if (!remote || !up) continue;
+    const x = await gitOk(p, 'push', '--force', remote, `${br}:${up.slice(remote.length + 1)}`);
+    (x.ok ? pushed : failed).push(`${br}${x.ok ? '' : ` (${x.out.split('\n').pop()})`}`);
+  }
+  await newChat(p);
+  return `Wiped the history of ${hist.join(', ')}. ${kept.length ? 'Current versions kept in one new commit.' : ''}`
+    + (pushed.length ? ` Pushed to GitHub: ${pushed.join(', ')}.` : ' Nothing was on GitHub to update.')
+    + (failed.length ? ` Push FAILED: ${failed.join('; ')}.` : '') + ` Backup of the old history: ${bundle}`;
+}
+
 async function stopBg(project) {
   // The page's "Stop" on a leftover background job (e.g. a slow search Claude forgot about).
   const r = runs.get(checkProject(project));
@@ -1753,6 +1805,7 @@ const server = http.createServer(async (req, res) => {
         case '/api/switch': await switchNow(b.project); break;
         case '/api/note': writeNoteNow(b.project); break;
         case '/api/new': await newChat(b.project); break;
+        case '/api/wipe-notes': { const p = checkProject(b.project); out = { text: await wipeNotesHistory(p) }; addChat(p, { kind: 'system', text: out.text }); break; }
         case '/api/stop': await stopNow(b.project); break;
         case '/api/stop-bg': await stopBg(b.project); break;
         case '/api/mode': await setMode(b.project, b.mode); break;
