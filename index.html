@@ -749,9 +749,28 @@ async function post(url, body) {
 // ============================================================ markdown
 marked.setOptions({ gfm: true, breaks: true });
 DOMPurify.addHook('afterSanitizeAttributes', n => { if (n.tagName === 'A') { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); } });
+// Addresses written without https:// (amazon.com/dp/…) become links too; marked only links www./http ones.
+const BARE = /\b((?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|co|ai|gg|tv|me|edu|gov|us|uk|ca|de|ly|be|to|sh|xyz)(?:\/[^\s<>()"'`]*)?)/gi;
+function linkBare(root) {
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('a, code, pre') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const nodes = []; while (walk.nextNode()) nodes.push(walk.currentNode);
+  for (const n of nodes) {
+    const s = n.nodeValue; BARE.lastIndex = 0; if (!BARE.test(s)) continue;
+    const frag = document.createDocumentFragment(); let last = 0; BARE.lastIndex = 0;
+    for (const m of s.matchAll(BARE)) {
+      if (m.index > 0 && /[@\w\/.-]/.test(s[m.index - 1])) continue;   // emails, paths
+      const url = m[1].replace(/[.,;:!?]+$/, '');
+      frag.append(s.slice(last, m.index));
+      const a = document.createElement('a'); a.href = 'https://' + url; a.textContent = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      frag.append(a); last = m.index + url.length;
+    }
+    frag.append(s.slice(last)); n.replaceWith(frag);
+  }
+}
 function md(text) {
   const html = DOMPurify.sanitize(marked.parse(String(text || '')));
   const box = document.createElement('div'); box.innerHTML = html;
+  linkBare(box);
   box.querySelectorAll('pre > code').forEach(code => {
     const lang = (code.className.match(/language-([\w+-]+)/) || [])[1] || '';
     if (window.hljs) { try { lang && hljs.getLanguage(lang) ? hljs.highlightElement(code) : (code.textContent.length < 20000 && hljs.highlightElement(code)); } catch {} }
