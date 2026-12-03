@@ -18,6 +18,7 @@
 - Low-disk alert: notify() once when the projects/data drive drops below 20 GB free (checkDisk, every 10 min).
 - Any chat (not workers) can hand work to another project: mcp__hydra__send_to_project (project path or folder name, message) sends it there as a message and adds an "Open it" button. Untested in a real chat yet.
 - Project ⋯ menu "Wipe notes history" (wipeNotesHistory): keeps CLAUDE.md/HANDOFF.md/NOTES.md as they are, cuts their old versions out of git (filter-branch, gc) and force-pushes branches that track a remote; bundle backup in <data>/backups (backupsHook blocks every chat tool call that mentions that folder); starts a fresh chat. Tested on a scratch repo + fake remote; not yet on a real project.
+- Run button on code blocks shows output live while it runs (runout events over SSE) and has a Stop button (/api/run-stop). Tested on a spare port; not yet seen in the real page.
 ## In progress
 - Committed but not live yet: when a background job finishes, Claude starts a turn by itself; consume() now marks the run busy on its first assistant/stream message so the page shows "Claude is working" (before, silk-song-server looked idle while working). Goes live on the next self-update (waits until no chat has a background job) or a manual Stop/Start Hydra. Then check it on a real chat.
 

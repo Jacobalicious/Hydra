@@ -197,7 +197,9 @@ function runInWindow(project, cmd) {
   const p = spawn('cmd.exe', [line], { cwd, stdio: 'ignore', windowsHide: true, detached: true, windowsVerbatimArguments: true });
   p.on('error', () => {}); p.unref();
 }
-function runCommand(project, cmd) {
+const runProcs = new Map();   // run id -> process, so the page's Stop button can end it
+function stopRun(id) { const p = runProcs.get(String(id)); if (p) try { execFile('taskkill', ['/pid', String(p.pid), '/t', '/f'], () => {}); } catch {} }
+function runCommand(project, cmd, id) {
   const cwd = checkProject(project);
   cmd = String(cmd || '').trim();
   if (!cmd) throw new Error('That block is empty.');
@@ -206,16 +208,20 @@ function runCommand(project, cmd) {
   const enc = Buffer.from(script, 'utf16le').toString('base64');
   return new Promise(resolve => {
     let out = '', cut = false, timedOut = false;
-    const add = c => { if (out.length < RUN_MAX_OUT) out += c; else cut = true; };
+    // Output goes to the page as it comes (every ~300 ms), so long commands don't look stuck.
+    let pend = '', flushT = null;
+    const flush = () => { flushT = null; if (pend && id) send({ type: 'runout', id: String(id), chunk: pend.replace(/#< CLIXML\r?\n?|<Objs[\s\S]*?<\/Objs>/g, '') }); pend = ''; };
+    const add = c => { if (out.length < RUN_MAX_OUT) { out += c; pend += c; flushT ??= setTimeout(flush, 300); } else cut = true; };
     const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc], {
       cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
+    if (id) runProcs.set(String(id), p);
     p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8');
     p.stdout.on('data', add); p.stderr.on('data', add);
     const timer = setTimeout(() => { timedOut = true; try { execFile('taskkill', ['/pid', String(p.pid), '/t', '/f'], () => {}); } catch {} }, RUN_TIMEOUT);
     p.on('error', e => { clearTimeout(timer); resolve({ code: -1, out: String(e.message || e) }); });
     p.on('close', code => {
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(flushT); runProcs.delete(String(id));
       // PowerShell's error records come out as CLIXML noise when stderr is piped; keep just the words.
       out = out.replace(/#< CLIXML\r?\n?/g, '').replace(/<Objs[\s\S]*?<\/Objs>/g, m =>
         [...m.matchAll(/<S S="Error">([\s\S]*?)<\/S>/g)].map(x => x[1].replace(/_x000D__x000A_/g, '\n').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')).join(''));
@@ -1841,7 +1847,8 @@ const server = http.createServer(async (req, res) => {
           persist(); pushState(); break;
         }
         case '/api/project/new': out = await newProject(b); break;
-        case '/api/run': out = await runCommand(b.project, b.cmd); break;
+        case '/api/run': out = await runCommand(b.project, b.cmd, b.id); break;
+        case '/api/run-stop': stopRun(b.id); break;
         case '/api/run-window': runInWindow(b.project, b.cmd); break;
         case '/api/git-init': { const p = checkProject(b.project); await setupGit(p); addChat(p, { kind: 'system', text: 'Git is set up for this project.' }); break; }
         default: return json(res, 404, { error: 'Not found' });
