@@ -737,10 +737,10 @@ function toast(title, body, bad) {
   el.className = 'toast' + (bad ? ' bad' : '');
   el.innerHTML = body ? `<b>${esc(title)}</b><span>${esc(body)}</span>` : esc(title);
   $('#toasts').appendChild(el);
-  const gone = (dx = 0, dy = 0) => { if (el.dataset.gone) return; el.dataset.gone = 1; el.style.transition = 'opacity .25s, transform .25s'; el.style.opacity = '0'; el.style.transform = `translate(${dx}px,${dy}px)`; setTimeout(() => el.remove(), 260); };
+  const gone = (dx = 0, dy = 0) => { if (el.dataset.gone) return; el.dataset.gone = 1; el.style.animation = 'none'; el.style.transition = 'opacity .25s, transform .25s'; el.style.opacity = '0'; el.style.transform = `translate(${dx}px,${dy}px)`; setTimeout(() => el.remove(), 260); };
   // Swipe it away (sideways or up), or just tap it.
   let x0 = null, y0 = 0, dx = 0, dy = 0;
-  el.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = dy = 0; el.style.transition = 'none'; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = dy = 0; el.style.animation = 'none'; el.style.transition = 'none'; el.setPointerCapture(e.pointerId); });
   el.addEventListener('pointermove', e => { if (x0 === null) return; dx = e.clientX - x0; dy = Math.min(0, e.clientY - y0);
     const side = Math.abs(dx) > -dy; el.style.transform = side ? `translateX(${dx}px)` : `translateY(${dy}px)`; el.style.opacity = String(1 - Math.min(1, Math.max(Math.abs(dx), -dy) / 200)); });
   const up = () => { if (x0 === null) return; x0 = null; const side = Math.abs(dx) > -dy;
