@@ -2150,6 +2150,16 @@ document.addEventListener('visibilitychange', cameBack);
   if (last && projects.some(p => p.path === last)) openProject(last); else drawChat();
   if (window.hljs === undefined) addEventListener('load', () => { if (window.hljs && current) drawChat(); });
 })();
+// Phone back button: opens the projects menu (or closes it if open) instead of leaving the page.
+// A spare history entry is added on each touch (Chrome ignores ones added without a touch), and
+// the back button uses it up. With the menu already open and no touch since, back leaves as normal.
+const phone = () => matchMedia('(max-width: 860px)').matches;
+document.addEventListener('pointerdown', () => { if (phone() && !history.state?.guard && !history.state?.viewer) history.pushState({ guard: 1 }, ''); }, true);
+addEventListener('popstate', e => {
+  if (e.state?.guard || e.state?.viewer || !phone()) return;
+  if ($('#viewer.show')) return;
+  if ($('#side').classList.contains('open')) closeSide(); else openSide();
+});
 </script>
 </body>
 </html>
