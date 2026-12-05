@@ -1211,6 +1211,7 @@ function petHtml() {
   const line = [`${name} is bringing your chat`, `${name} is on the way with your mail`, `Special delivery from ${name}`, `${name} is running it over`][Math.floor(Math.random() * 4)];
   return `<div class="loadpet"><div class="track"><div class="run"><div class="pet ${kind}" style="--c1:${c1};--c2:${c2}"><div class="ear l"></div><div class="ear r"></div><div class="body"></div><div class="eye l"></div><div class="eye r"></div><div class="cheek"></div><div class="mouth"></div><div class="feet"><i></i><i></i></div><div class="mail"></div><div class="puff"></div></div></div></div><div>${line}<span class="dots"><span>.</span><span>.</span><span>.</span></span></div></div>`;
 }
+let lateItems = null;   // chat events that arrive while a chat is being (re)loaded, added after it, minus repeats
 let openSeq = 0, wanted = null;   // wanted = the project last asked for (may still be loading)
 async function openProject(p) {
   const my = ++openSeq; wanted = p;
@@ -1220,10 +1221,11 @@ async function openProject(p) {
     try { localStorage.setItem('mc.project', p); } catch {}
     drawProjects(); drawChat(); drawAll();
   }
+  lateItems = [];
   const r = await fetch('/api/chat?project=' + encodeURIComponent(p));
   if (my !== openSeq) return;
   const wasLoading = loadingChat; loadingChat = false;
-  if (!r.ok) { drawChat(); toast('Could not open that folder', '', true); return; }
+  if (!r.ok) { lateItems = null; drawChat(); toast('Could not open that folder', '', true); return; }
   const j = await r.json();
   if (my !== openSeq) return;
   current = p; past = null;
@@ -1233,6 +1235,7 @@ async function openProject(p) {
   items = j.items;
   liveBuf.text = ''; liveBuf.think = ''; lastBusy = false;   // live typing belonged to the project we left
   drawProjects(); drawChat(); drawAll();
+  const late = lateItems || []; lateItems = null; late.forEach(appendItem);
   if (wasLoading) { const c = $('#chat'); c.classList.remove('chatin'); void c.offsetWidth; c.classList.add('chatin'); }   // soft fade-in after the critter
   if (!touch) $('#text').focus();
 }
@@ -1363,7 +1366,11 @@ let pinned = true;
 $('#scroll').addEventListener('scroll', () => { pinned = atBottom(); }, { passive: true });
 for (const ev of ['load', 'loadedmetadata']) $('#scroll').addEventListener(ev, e => { if (pinned && /^(IMG|VIDEO)$/.test(e.target.tagName)) toBottom(true); }, true);
 
+// Same item twice (the reload after a reconnect already had it, then the event stream delivered it too)? Skip it.
+const sameItem = (a, b) => a.kind === b.kind && a.t === b.t && (a.id || a.toolId || a.text) === (b.id || b.toolId || b.text);
 function appendItem(it) {
+  if (lateItems) lateItems.push(it);
+  if (it.t && items.some(i => sameItem(i, it))) return;
   const c = $('#chat'), stick = atBottom();
   if (!items.filter(i => i.kind !== 'result').length && it.kind !== 'result') c.innerHTML = '';
   items.push(it);
