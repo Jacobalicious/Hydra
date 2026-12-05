@@ -527,7 +527,7 @@ svg.i.xs { width: 13px; height: 13px; }
 #drop.show { display: grid; }
 #drop div { padding: 34px 50px; border: 2px dashed var(--accent); border-radius: 24px; font-family: var(--serif); font-size: 30px; color: var(--accent); background: var(--accent-soft); }
 #toasts { position: fixed; left: 50%; transform: translateX(-50%); top: 14px; z-index: 95; display: grid; gap: 8px; width: min(440px, calc(100vw - 24px)); pointer-events: none; }
-.toast { pointer-events: auto; background: var(--panel); border: 1px solid var(--line2); border-left: 3px solid var(--accent); border-radius: 12px; padding: 10px 14px; box-shadow: var(--shadow); font-size: 14px; animation: pop .2s ease both; }
+.toast { pointer-events: auto; touch-action: none; user-select: none; cursor: pointer; background: var(--panel); border: 1px solid var(--line2); border-left: 3px solid var(--accent); border-radius: 12px; padding: 10px 14px; box-shadow: var(--shadow); font-size: 14px; animation: pop .2s ease both; }
 .toast.bad { border-left-color: var(--bad); }
 .toast b { display: block; font-size: 13.5px; }
 .toast span { color: var(--muted); font-size: 13px; }
@@ -737,7 +737,18 @@ function toast(title, body, bad) {
   el.className = 'toast' + (bad ? ' bad' : '');
   el.innerHTML = body ? `<b>${esc(title)}</b><span>${esc(body)}</span>` : esc(title);
   $('#toasts').appendChild(el);
-  setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, bad ? 7000 : 4500);
+  const gone = (dx = 0, dy = 0) => { if (el.dataset.gone) return; el.dataset.gone = 1; el.style.transition = 'opacity .25s, transform .25s'; el.style.opacity = '0'; el.style.transform = `translate(${dx}px,${dy}px)`; setTimeout(() => el.remove(), 260); };
+  // Swipe it away (sideways or up), or just tap it.
+  let x0 = null, y0 = 0, dx = 0, dy = 0;
+  el.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = dy = 0; el.style.transition = 'none'; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointermove', e => { if (x0 === null) return; dx = e.clientX - x0; dy = Math.min(0, e.clientY - y0);
+    const side = Math.abs(dx) > -dy; el.style.transform = side ? `translateX(${dx}px)` : `translateY(${dy}px)`; el.style.opacity = String(1 - Math.min(1, Math.max(Math.abs(dx), -dy) / 200)); });
+  const up = () => { if (x0 === null) return; x0 = null; const side = Math.abs(dx) > -dy;
+    if (Math.abs(dx) < 6 && dy > -6) return gone(0, -20);
+    if (side ? Math.abs(dx) > 60 : dy < -30) return gone(side ? Math.sign(dx) * 400 : 0, side ? 0 : -120);
+    el.style.transition = 'transform .2s, opacity .2s'; el.style.transform = ''; el.style.opacity = ''; };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  setTimeout(() => { if (x0 === null) gone(); }, bad ? 7000 : 4500);
 }
 async function post(url, body) {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
