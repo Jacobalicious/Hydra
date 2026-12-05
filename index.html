@@ -2070,13 +2070,27 @@ function pageUpdated() {
   toast('Hydra was updated', 'It will refresh once you send or clear your message.');
   const t = setInterval(() => { if (!$('#text').value.trim()) { clearInterval(t); location.reload(); } }, 2000);
 }
+// Phones drop the connection silently when the screen is off or the network changes, and the
+// browser's own retry backs off. So: the server sends a ping every 10 s; no word for 25 s, or the
+// page comes back into view after being away, and we reconnect straight away; while down, a fresh try every 4 s.
+let lastHeard = Date.now();
+function reconnect() { try { es?.close(); } catch {} offline = true; connect(); }
+function checkLine(maxQuiet) { if (!es || es.readyState === 2 || (es.readyState === 1 && Date.now() - lastHeard > maxQuiet)) reconnect(); }
+setInterval(() => { if (offline && es?.readyState !== 1) { if (Date.now() - lastHeard > 4000) reconnect(); } else checkLine(25000); }, 1500);
+function cameBack() { if (document.hidden) return; if (es?.readyState === 0 && Date.now() - lastHeard > 1500) reconnect(); else checkLine(12000); }
+window.addEventListener('online', reconnect);
+window.addEventListener('pageshow', cameBack); window.addEventListener('focus', cameBack);
 function connect() {
+  lastHeard = Date.now();
   es = new EventSource('/api/events');
   es.onopen = async () => {
+    lastHeard = Date.now();
     if (offline) { offline = false; const seq = openSeq; await loadProjects(); const p = wanted || current; if (p && seq === openSeq) openProject(p); }   // reload the one last tapped, not the one shown
   };
   es.onmessage = e => {
+    lastHeard = Date.now();
     const ev = JSON.parse(e.data);
+    if (ev.type === 'ping') return;
     if (ev.type === 'hello') {
       if (ev.page !== PAGE_VERSION && !PAGE_VERSION.startsWith('__')) pageUpdated();
       else if (ev.stale && !staleServer) { staleServer = true; toast('Hydra will update itself', 'It restarts on its own once nothing is running (about 30 s after the last chat goes quiet). The page reconnects by itself.', true); }
@@ -2114,7 +2128,7 @@ window.addEventListener('focus', cleared); document.addEventListener('visibility
 // The blue "done" dot goes away once he is actually looking at that chat.
 function markSeen() { if (current && S?.done?.includes(current) && !document.hidden && document.hasFocus()) post('/api/seen', { project: current }).catch(() => {}); }
 window.addEventListener('focus', markSeen);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && es?.readyState === 2) { es.close(); connect(); } });
+document.addEventListener('visibilitychange', cameBack);
 
 (async () => {
   await loadProjects(true);   // picks up folders moved or made by hand

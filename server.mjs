@@ -155,7 +155,7 @@ setInterval(() => {
   for (const [project, s] of dotSeen) if (s === 'working') dotSeen.delete(project);
   syncDot();
 }, 30 * 60 * 1000);
-setInterval(() => { for (const c of clients) c.write(': ping\n\n'); }, 25000);   // keeps phone connections open
+setInterval(() => { for (const c of clients) c.write('data: {"type":"ping"}\n\n'); }, 10000);   // keeps phone connections open; the page reconnects if these stop
 
 // ---------------------------------------------------------------- windows notifications
 function notify(title, body, project = null) {
@@ -1756,6 +1756,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+      res.write('retry: 1000\n\n');   // browser retries after 1 s, not its default 3+ s
       res.write(`data: ${JSON.stringify({ type: 'hello', page: pageVersion(), stale: serverStale() })}\n\n`);
       res.write(`data: ${JSON.stringify({ type: 'state', state: publicState() })}\n\n`);
       clients.add(res); req.on('close', () => clients.delete(res)); return;
